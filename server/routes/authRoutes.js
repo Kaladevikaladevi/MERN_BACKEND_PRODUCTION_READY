@@ -2,54 +2,65 @@ import express from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import AppError from "../utils/AppError.js";
 
 const router = express.Router();
 
-router.post("/register", async (req, res) => {
-  try {
-    const { name, email, password } = req.body;
+// ================= REGISTER =================
+router.post("/register", async (req, res, next) => {
+  const { name, email, password } = req.body;
 
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-      return res.status(400).json({ message: "User already exists" });
-    }
-
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-
-    await User.create({ name, email, password: hashedPassword });
-
-    res.status(201).json({
-      success: true,
-      message: "User registered successfully"
-    });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  if (!name || !email || !password) {
+    return next(new AppError("All fields are required", 400));
   }
+
+  const existingUser = await User.findOne({ email });
+  if (existingUser) {
+    return next(new AppError("User already exists", 400));
+  }
+
+  const hashedPassword = await bcrypt.hash(password, 10);
+
+  await User.create({
+    name,
+    email,
+    password: hashedPassword,
+  });
+
+  res.status(201).json({
+    status: "success",
+    message: "User registered successfully",
+  });
 });
 
-router.post("/login", async (req, res) => {
-  try {
-    const { email, password } = req.body;
+// ================= LOGIN =================
+router.post("/login", async (req, res, next) => {
+  const { email, password } = req.body;
 
-    const user = await User.findOne({ email });
-    if (!user) return res.status(400).json({ message: "Invalid credentials" });
-
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) return res.status(400).json({ message: "Invalid credentials" });
-
-    const token = jwt.sign(
-      { id: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: "1d" }
-    );
-
-    res.json({ success: true, token });
-
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+  if (!email || !password) {
+    return next(new AppError("Email and password are required", 400));
   }
+
+  const user = await User.findOne({ email });
+  if (!user) {
+    return next(new AppError("Invalid email or password", 401));
+  }
+
+  const isMatch = await bcrypt.compare(password, user.password);
+  if (!isMatch) {
+    return next(new AppError("Invalid email or password", 401));
+  }
+
+  const token = jwt.sign(
+    { id: user._id },
+    process.env.JWT_SECRET,
+    { expiresIn: "1d" }
+  );
+
+  res.json({
+    success: true,
+    token,
+  });
 });
 
 export default router;
